@@ -421,7 +421,7 @@ const Sync = {
     try {
       for (const w of whos) await this.rpc("treino_set", { p_code: S.sync.code, p_who: w, p_data: S.people[w] });
       this.ok();
-    } catch (e) { whos.forEach(w => this.pending.add(w)); this.fail(); }
+    } catch (e) { whos.forEach(w => this.pending.add(w)); this.fail(e); }
   },
   async pull() {
     if (!this.active()) return;
@@ -434,10 +434,15 @@ const Sync = {
       }
       if (changed) { save(); if (!editing) render(); }
       if (this.pending.size) await this.push(); else this.ok();
-    } catch (e) { this.fail(); }
+    } catch (e) { this.fail(e); }
   },
   ok() { this.status = "Última sincronização: " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + "."; },
-  fail() { this.status = "Sem conexão agora; tento de novo em instantes."; },
+  fail(e) {
+    const m = String(e && e.message || ""), n = parseInt(m, 10);
+    if (!navigator.onLine) this.status = "Celular sem internet; tento de novo em instantes.";
+    else if (n >= 500 || n === 0 || isNaN(n)) this.status = "O banco de dados não respondeu (" + (isNaN(n) ? "sem resposta" : "erro " + n) + "). Se durar, ele pode estar pausado: entre no Supabase e clique em “Restore project”.";
+    else this.status = "O banco de dados recusou o pedido (erro " + n + ").";
+  },
   start() {
     if (!this.active()) return;
     this.pull(); clearInterval(this.timers.poll);
