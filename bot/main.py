@@ -21,6 +21,7 @@ import config
 from capture import ADBCapture, FileCapture
 from vision import VisionEngine
 from solver import ScrewSolver, AdvancedSolver
+from ad_handler import AdHandler
 
 
 def parse_args():
@@ -137,6 +138,7 @@ def main():
 
     vision = VisionEngine()
     solver = AdvancedSolver() if args.advanced else ScrewSolver()
+    ad_handler = AdHandler(capture) if not args.image else None
 
     gui = None
     if args.overlay:
@@ -159,6 +161,7 @@ def main():
     consecutive_no_moves = 0
 
     print("\nIniciando bot...")
+    print("Anti-propaganda ATIVADO: detecta ads, espera e fecha automaticamente")
     if args.step:
         print("Modo passo a passo: pressione Enter para cada jogada")
     elif args.auto:
@@ -171,20 +174,84 @@ def main():
         while True:
             print(f"\n--- Frame {frame_num} ---")
 
-            state, move = run_analysis(capture, vision, solver, args, frame_num)
+            # 1. Capturar tela
+            img = capture.screenshot()
+            if img is None:
+                print("Falha ao capturar tela")
+                time.sleep(1)
+                frame_num += 1
+                continue
 
+            # 2. Verificar se e propaganda ANTES de analisar o jogo
+            if ad_handler:
+                ad_state = ad_handler.detect_ad(img)
+                if ad_state.is_ad:
+                    print(f"[AD] Propaganda detectada! (tipo: {ad_state.ad_type})")
+                    if args.auto or args.step:
+                        ad_handler.handle_ad(verbose=True)
+                    else:
+                        print("[AD] Modo visualizacao: aguardando propaganda manualmente...")
+                        while True:
+                            time.sleep(2)
+                            img2 = capture.screenshot()
+                            if img2 is not None and ad_handler._is_game_screen(img2):
+                                print("[AD] Jogo voltou!")
+                                break
+                    time.sleep(1)
+                    frame_num += 1
+                    continue
+
+                # Verificar prompt de "assistir ad para recompensa"
+                if args.auto:
+                    reward_btn = ad_handler.is_reward_ad_prompt(img)
+                    if reward_btn:
+                        rx, ry = reward_btn
+                        print(f"[AD] Prompt de recompensa detectado. "
+                              f"Recusando em ({rx}, {ry})...")
+                        capture.tap(rx, ry)
+                        time.sleep(1)
+                        frame_num += 1
+                        continue
+
+            # 3. Analisar o jogo normalmente
+            state = vision.analyze(img)
+            if state is None:
+                print("Falha na analise")
+                time.sleep(1)
+                frame_num += 1
+                continue
+
+            print_state(state)
+
+            if args.debug:
+                debug_img = vision.draw_debug(img, state)
+                path = save_debug_image(debug_img, "analise", frame_num)
+                print(f"Debug salvo: {path}")
+
+            move = solver.choose_move(state)
+            if move:
+                print(f"\n>>> JOGADA: Desparafusar {move.color} em ({move.x}, {move.y})")
+            else:
+                print("\n>>> Sem jogada disponivel")
+
+            # 4. Overlay visual
             if gui:
-                img_display = capture.screenshot()
-                if img_display is not None and state is not None:
-                    debug_img = vision.draw_debug(img_display, state)
-                    gui.show(debug_img, state, move)
-                    if not gui.running:
-                        break
+                debug_img = vision.draw_debug(img, state)
+                gui.show(debug_img, state, move)
+                if not gui.running:
+                    break
 
+            # 5. Sem jogada? Pode ser tela de menu, nivel completo, ou ad nao detectado
             if move is None:
                 consecutive_no_moves += 1
+                if consecutive_no_moves >= 3 and ad_handler and (args.auto or args.step):
+                    print("[AD] Sem jogadas - pode ser propaganda nao detectada. "
+                          "Tentando fechar...")
+                    ad_handler._try_force_close()
+                    time.sleep(1)
                 if consecutive_no_moves >= 5:
-                    print("\nSem jogadas por 5 frames. Possivel tela de menu ou nivel completo.")
+                    print("\nSem jogadas por 5 frames. "
+                          "Possivel tela de menu ou nivel completo.")
                     consecutive_no_moves = 0
                 time.sleep(1)
                 frame_num += 1
@@ -192,20 +259,34 @@ def main():
 
             consecutive_no_moves = 0
 
+            # 6. Executar jogada
             if args.auto or args.step:
                 if args.step:
-                    input(f"\nPressione Enter para tocar {move.color} em ({move.x},{move.y})...")
+                    input(f"\nPressione Enter para tocar "
+                          f"{move.color} em ({move.x},{move.y})...")
 
                 print(f"Tocando em ({move.x}, {move.y})...")
                 capture.tap(move.x, move.y)
 
                 time.sleep(config.ANIMATION_WAIT)
 
+                # 7. Verificar se apos o toque apareceu propaganda
                 new_img = capture.screenshot()
                 if new_img is not None:
+                    if ad_handler:
+                        post_ad = ad_handler.detect_ad(new_img)
+                        if post_ad.is_ad:
+                            print("[AD] Propaganda apareceu apos jogada!")
+                            if args.auto:
+                                ad_handler.handle_ad(verbose=True)
+                            time.sleep(1)
+                            frame_num += 1
+                            continue
+
                     new_state = vision.analyze(new_img)
                     if new_state and len(new_state.screws) == len(state.screws):
-                        print("  Movimento pode nao ter funcionado (mesmo numero de parafusos)")
+                        print("  Movimento pode nao ter funcionado "
+                              "(mesmo numero de parafusos)")
                         solver.mark_failed(move)
 
                 time.sleep(args.delay)
@@ -216,6 +297,8 @@ def main():
 
     except KeyboardInterrupt:
         print("\n\nBot encerrado pelo usuario.")
+        if ad_handler:
+            print(f"Propagandas encontradas nesta sessao: {ad_handler.ad_count}")
     finally:
         if gui:
             gui.close()
