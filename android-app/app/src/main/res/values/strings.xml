@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ScrewBot</string>
+    <string name="accessibility_desc">ScrewBot precisa de acessibilidade para tocar automaticamente nos parafusos do jogo.</string>
+    <string name="btn_start">INICIAR BOT</string>
+    <string name="btn_stop">PARAR BOT</string>
+    <string name="mode_suggest">Modo: Sugestao (voce clica)</string>
+    <string name="mode_auto">Modo: Automatico (bot clica)</string>
+    <string name="status_idle">Aguardando...</string>
+    <string name="status_running">Bot ativo - analisando jogo</string>
+    <string name="status_ad">Propaganda detectada - aguardando</string>
+    <string name="depth_label">Jogadas a frente:</string>
+</resources>
