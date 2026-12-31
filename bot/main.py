@@ -37,6 +37,8 @@ def parse_args():
                        help="Delay entre acoes (segundos)")
     parser.add_argument("--advanced", action="store_true",
                        help="Usar solver avancado com lookahead")
+    parser.add_argument("--depth", type=int, default=config.SOLVER_DEPTH,
+                       help="Jogadas a frente para pensar (3-5, padrao: 3)")
     return parser.parse_args()
 
 
@@ -137,7 +139,11 @@ def main():
             print(f"Tela: {size[0]}x{size[1]}")
 
     vision = VisionEngine()
-    solver = AdvancedSolver() if args.advanced else ScrewSolver()
+    if args.advanced:
+        solver = AdvancedSolver(depth=args.depth)
+        print(f"IA avancada: pensando {args.depth} jogadas a frente")
+    else:
+        solver = ScrewSolver()
     ad_handler = AdHandler(capture) if not args.image else None
 
     gui = None

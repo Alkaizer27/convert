@@ -46,6 +46,10 @@ ACTION_DELAY = 0.8
 SCREENSHOT_DELAY = 0.5
 ANIMATION_WAIT = 1.2
 
+# IA / Solver
+SOLVER_DEPTH = 3        # Quantas jogadas pensar a frente (3-5)
+SOLVER_MAX_BRANCH = 6   # Candidatos por nivel da busca
+
 # Modo debug - salva imagens com anotacoes
 DEBUG = True
 DEBUG_DIR = "debug_output"
